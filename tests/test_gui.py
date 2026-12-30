@@ -109,7 +109,13 @@ class WindowTests(unittest.TestCase):
             self.assertIsNotNone(window._chart._renderer)
             window._copy.click()
             copied = QApplication.clipboard().text().splitlines()
-            self.assertEqual(copied[:2], ["2026-12-30 05:03", "2026-12-30 05:04"])
+            self.assertEqual(
+                copied[:2],
+                [
+                    "2026-12-30 05:03, Saturn 3\u00b405 Gemini Square Ascendant",
+                    "2026-12-30 05:04, Sun 3\u00b405 Gemini Square Ascendant",
+                ],
+            )
             self.assertTrue(any(",  Uranus " in line for line in copied[2:]))
             self.assertTrue(all(abs(float(line.split(",", 1)[0]) - 36000.0) <= 1800.0 for line in copied[2:]))
             self.assertTrue(all(" Gemini " in line or "´" in line for line in copied[2:]))

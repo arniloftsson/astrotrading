@@ -117,7 +117,7 @@ The window is one desktop window titled `AstroTrading` and the displayed date.
 
 The left pane is a scrolling list, one event per row. The text of each row is exactly the command-line line for that event, including the final period, the sort order, and the fall-back offsets. The rows are the same lines the command line would print for that day, in the same order.
 
-A Copy data button copies the aspect times of the listed day. Each line is the UTC minute containing that aspect, in the form `2026-12-30 14:35`. The lines follow the list order. An evening New York time can fall on the next UTC date. When a price is set, the copied text then adds the planet price points and aspects within 180 of that price.
+A Copy data button copies the aspects of the listed day. Each line is the UTC minute containing that aspect, then the planet, its sign and degree, the aspect, and the angle, in the form `2026-12-30 14:35, Uranus 3´05 Gemini Square Ascendant`. The lines follow the list order. An evening New York time can fall on the next UTC date. When a price is set, the copied text then adds the planet price points and aspects within 180 of that price.
 
 Below the list, the left pane shows the absolute longitude of the Sun through Pluto for the current time in New York. The position is the same degree and minute used elsewhere, converted to a decimal. Uranus at 2° Gemini is `62.00`. Uranus at 2°30' Gemini is `62.50`. These positions follow the current New York time. They do not follow the day chosen in the date control, and they do not follow the selected line. The panel refreshes while the window is open.
 

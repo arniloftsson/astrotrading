@@ -184,8 +184,17 @@ def format_utc_minute(moment: datetime) -> str:
 
 
 def format_copied_times(events: list[Event]) -> str:
-    """One UTC minute per aspect, in list order."""
-    return "\n".join(format_utc_minute(event.moment) for event in events)
+    """One copied aspect per line, in list order.
+
+    ``2026-12-30 14:45, Uranus 3´05 Gemini Square Ascendant``
+    """
+    return "\n".join(
+        (
+            f"{format_utc_minute(event.moment)}, {event.planet} "
+            f"{format_longitude(event.planet_longitude)} {event.aspect} {event.angle}"
+        )
+        for event in events
+    )
 
 
 def format_event(event: Event) -> str:

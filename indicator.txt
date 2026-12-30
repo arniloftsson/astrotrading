@@ -3,6 +3,20 @@ indicator("AstroTrading Copy data", overlay=true, max_lines_count=500, max_label
 
 data = input.text_area("", "Paste Copy data")
 
+sunCol     = input.color(color.orange, "Sun", group="Planet colors")
+moonCol    = input.color(color.silver, "Moon", group="Planet colors")
+mercuryCol = input.color(color.yellow, "Mercury", group="Planet colors")
+venusCol   = input.color(color.green, "Venus", group="Planet colors")
+marsCol    = input.color(color.red, "Mars", group="Planet colors")
+jupiterCol = input.color(color.purple, "Jupiter", group="Planet colors")
+saturnCol  = input.color(color.olive, "Saturn", group="Planet colors")
+uranusCol  = input.color(color.aqua, "Uranus", group="Planet colors")
+neptuneCol = input.color(color.blue, "Neptune", group="Planet colors")
+plutoCol   = input.color(color.maroon, "Pluto", group="Planet colors")
+
+planetColor(string note) =>
+    str.startswith(note, "Sun") ? sunCol : str.startswith(note, "Moon") ? moonCol : str.startswith(note, "Mercury") ? mercuryCol : str.startswith(note, "Venus") ? venusCol : str.startswith(note, "Mars") ? marsCol : str.startswith(note, "Jupiter") ? jupiterCol : str.startswith(note, "Saturn") ? saturnCol : str.startswith(note, "Uranus") ? uranusCol : str.startswith(note, "Neptune") ? neptuneCol : str.startswith(note, "Pluto") ? plutoCol : color.blue
+
 var times  = array.new_int()
 var tTexts = array.new_string()
 var levels = array.new_float()
@@ -14,7 +28,7 @@ if barstate.isfirst
     array.clear(levels)
     array.clear(lTexts)
     for raw in str.split(data, "\n")
-        row = str.trim(str.replace_all(raw, "\r", ""))
+        row = str.trim(raw)
         if row != ""
             comma = str.pos(row, ",")
             key   = str.trim(na(comma) ? row : str.substring(row, 0, comma))
@@ -39,41 +53,81 @@ if barstate.isfirst
 var lines  = array.new_line()
 var labels = array.new_label()
 var tbl    = table.new(position.top_right, 2, 4, border_width=1)
+var int drawnBar = na
 
 if barstate.islast
+    table.clear(tbl, 0, 0, 1, 3)
+    table.cell(tbl, 0, 0, "UTC", bgcolor=color.blue, text_color=color.white)
+    table.cell(tbl, 1, 0, "Upcoming", bgcolor=color.blue, text_color=color.white)
+    n = 0
+    if array.size(times) > 0
+        for i in array.sort_indices(times)
+            t = array.get(times, i)
+            if t > timenow and n < 3
+                note = array.get(tTexts, i)
+                when = str.format_time(t, "dd-MM HH:mm", "UTC")
+                col  = planetColor(note)
+                table.cell(tbl, 0, n + 1, when, bgcolor=color.new(col, 70), text_color=chart.fg_color, tooltip=note)
+                table.cell(tbl, 1, n + 1, note, bgcolor=color.new(col, 85), text_color=chart.fg_color, tooltip=note)
+                n += 1
+
+if barstate.islast and (na(drawnBar) or drawnBar != bar_index)
+    drawnBar := bar_index
     for ln in lines
         line.delete(ln)
     for lb in labels
         label.delete(lb)
     array.clear(lines)
     array.clear(labels)
-    table.clear(tbl, 0, 0, 1, 3)
-
-    table.cell(tbl, 0, 0, "Levels", bgcolor=color.blue, text_color=color.white)
-    table.cell(tbl, 1, 0, str.tostring(array.size(levels)), bgcolor=color.blue, text_color=color.white)
-    table.cell(tbl, 0, 1, "Times", bgcolor=color.orange, text_color=color.white)
-    table.cell(tbl, 1, 1, str.tostring(array.size(times)), bgcolor=color.orange, text_color=color.white)
 
     for [i, lvl] in levels
         note = array.get(lTexts, i)
         txt  = note == "" ? str.tostring(lvl) : note
-        array.push(lines, line.new(bar_index - 1, lvl, bar_index, lvl, extend=extend.both, color=color.blue))
-        array.push(labels, label.new(bar_index + 3, lvl, txt, style=label.style_label_left, color=color.new(color.blue, 80), textcolor=color.blue, size=size.small, tooltip=str.tostring(lvl) + "  " + txt))
+        col  = planetColor(note)
+        array.push(lines, line.new(bar_index - 1, lvl, bar_index, lvl, extend=extend.both, color=col))
+        array.push(labels, label.new(bar_index + 3, lvl, txt, style=label.style_label_left, color=color.new(col, 80), textcolor=col, size=size.small, tooltip=str.tostring(lvl) + "  " + txt))
 
-    for [i, t] in times
-        when = str.format_time(t, "dd-MM HH:mm", "UTC")
-        note = array.get(tTexts, i)
-        caption = note == "" ? when : when + "  " + note
-        array.push(lines, line.new(t, low, t, high, xloc=xloc.bar_time, extend=extend.both, color=color.orange, style=line.style_dashed))
-        array.push(labels, label.new(t, high, caption, xloc=xloc.bar_time, color=color.orange, textcolor=color.white, size=size.small, tooltip=caption))
+    drawn = array.new_int()
+    if array.size(times) > 0
+        for i = 0 to array.size(times) - 1
+            t = array.get(times, i)
+            if not array.includes(drawn, t)
+                array.push(drawn, t)
+                notes = array.get(tTexts, i)
+                if array.size(times) > 1
+                    for j = i + 1 to array.size(times) - 1
+                        if array.get(times, j) == t
+                            extra = array.get(tTexts, j)
+                            if extra != ""
+                                notes := notes == "" ? extra : notes + "\n" + extra
+                if notes == ""
+                    notes := str.format_time(t, "yyyy-MM-dd HH:mm", "UTC")
+                circle = label.new(t, low, "", xloc=xloc.bar_time, yloc=yloc.belowbar, color=color.blue, style=label.style_circle, size=8, tooltip=notes)
+                label.set_tooltip(circle, notes)
+                array.push(labels, circle)
 
-    n = 0
+    upcomingTimes = array.new_int()
+    upcomingNotes = array.new_string()
+    nUp = 0
     if array.size(times) > 0
         for i in array.sort_indices(times)
             t = array.get(times, i)
-            if t > timenow and n < 2
-                when = str.format_time(t, "dd-MM HH:mm", "UTC")
+            if t > timenow and nUp < 3
                 note = array.get(tTexts, i)
-                table.cell(tbl, 0, n + 2, when, bgcolor=color.orange, tooltip=note)
-                table.cell(tbl, 1, n + 2, note == "" ? "UTC" : note, bgcolor=color.new(color.orange, 70), text_color=chart.fg_color)
-                n += 1
+                idx = array.indexof(upcomingTimes, t)
+                if idx < 0
+                    array.push(upcomingTimes, t)
+                    array.push(upcomingNotes, note)
+                else
+                    prev = array.get(upcomingNotes, idx)
+                    array.set(upcomingNotes, idx, note == "" ? prev : prev == "" ? note : prev + "\n" + note)
+                nUp += 1
+    if array.size(upcomingTimes) > 0
+        for k = 0 to array.size(upcomingTimes) - 1
+            t = array.get(upcomingTimes, k)
+            notes = array.get(upcomingNotes, k)
+            if notes == ""
+                notes := str.format_time(t, "yyyy-MM-dd HH:mm", "UTC")
+            circle = label.new(t, open, "", xloc=xloc.bar_time, color=color.blue, style=label.style_circle, size=8, tooltip=notes)
+            label.set_tooltip(circle, notes)
+            array.push(labels, circle)

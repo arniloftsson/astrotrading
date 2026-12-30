@@ -61,7 +61,8 @@ class FormatTests(unittest.TestCase):
         ]
         self.assertEqual(
             format_copied_times(events),
-            "2026-12-30 14:45\n2026-12-31 02:35",
+            "2026-12-30 14:45, Uranus 3\u00b400 Gemini Square Ascendant\n"
+            "2026-12-31 02:35, Mars 10\u00b400 Virgo Trine MC",
         )
 
     def test_price_over_10000_is_divided_by_10(self) -> None:
