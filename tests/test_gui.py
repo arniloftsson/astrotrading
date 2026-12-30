@@ -1,0 +1,151 @@
+import os
+import unittest
+from datetime import date, datetime
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QCoreApplication, QDate
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
+from astrotrading.chart import natal_chart_details, natal_chart_svg
+from astrotrading.constants import NEW_YORK
+from astrotrading.errors import CalculationError
+from astrotrading.format import format_chart_caption, format_event, format_exact_clock
+from astrotrading.gui import MainWindow
+from astrotrading.search import Event
+
+
+def _event(hour: int, minute: int, second: int, planet: str) -> Event:
+    return Event(
+        moment=datetime(2026, 12, 30, hour, minute, second, tzinfo=NEW_YORK),
+        planet=planet,
+        planet_longitude=63 + 5 / 60,
+        aspect="Square",
+        angle="Ascendant",
+        angle_longitude=153 + 5 / 60,
+    )
+
+
+def _wait(predicate, timeout_ms: int = 4000) -> bool:
+    waited = 0
+    while waited < timeout_ms:
+        QCoreApplication.processEvents()
+        if predicate():
+            return True
+        QTest.qWait(20)
+        waited += 20
+    return predicate()
+
+
+class ChartTests(unittest.TestCase):
+    def test_caption_includes_the_line_and_the_second(self) -> None:
+        event = _event(9, 45, 12, "Uranus")
+        self.assertEqual(format_exact_clock(event.moment), "9:45:12")
+        self.assertEqual(
+            format_chart_caption(event),
+            "9:45 Uranus, 3\u00b405 Gemini, Square, Ascendant 3\u00b405 Virgo.\n9:45:12",
+        )
+
+    def test_fallback_caption_keeps_the_offset(self) -> None:
+        from datetime import timezone
+
+        first = datetime(2026, 11, 1, 5, 30, 12, tzinfo=timezone.utc)
+        second = datetime(2026, 11, 1, 6, 30, 12, tzinfo=timezone.utc)
+        self.assertEqual(format_exact_clock(first), "1:30:12-04:00")
+        self.assertEqual(format_exact_clock(second), "1:30:12-05:00")
+
+    def test_natal_chart_is_new_york_placidus(self) -> None:
+        moment = datetime(2026, 12, 30, 0, 3, 12, tzinfo=NEW_YORK)
+        svg = natal_chart_svg(moment)
+        details = natal_chart_details(moment)
+        self.assertIn("New York", details)
+        self.assertIn("Placidus", details)
+        self.assertIn("Ascendant", details)
+        self.assertNotIn("var(", svg)
+        self.assertIn("viewBox", svg)
+
+
+class WindowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_list_matches_the_command_line_and_a_click_draws_the_chart(self) -> None:
+        events = [_event(0, 3, 12, "Saturn"), _event(0, 4, 8, "Sun")]
+        with patch("astrotrading.gui.events_for_date", return_value=events):
+            window = MainWindow(date(2026, 12, 30))
+            window.show()
+            self.assertTrue(_wait(lambda: window._list.count() == 2))
+            self.assertEqual(window.windowTitle(), "AstroTrading 2026-12-30")
+            self.assertIsNone(window._chart._renderer)
+            self.assertEqual(
+                [window._list.item(row).text() for row in range(window._list.count())],
+                [format_event(event) for event in events],
+            )
+            splitter_width = window._splitter.width()
+            right_width = window._splitter.sizes()[1]
+            self.assertAlmostEqual(right_width / splitter_width, 2 / 3, delta=0.03)
+            self.assertGreaterEqual(window._chart.height(), window._splitter.height() - 4)
+            window._list.setCurrentRow(0)
+            QCoreApplication.processEvents()
+            self.assertIsNotNone(window._chart._renderer)
+            window.close()
+
+    def test_changing_the_day_reloads_the_list_and_clears_the_chart(self) -> None:
+        first = [_event(0, 3, 12, "Saturn")]
+        second = [
+            Event(
+                moment=datetime(2026, 12, 29, 8, 15, 4, tzinfo=NEW_YORK),
+                planet="Mars",
+                planet_longitude=153 + 5 / 60,
+                aspect="Trine",
+                angle="MC",
+                angle_longitude=33 + 5 / 60,
+            )
+        ]
+
+        def finder(day: date) -> list[Event]:
+            return first if day == date(2026, 12, 30) else second
+
+        with patch("astrotrading.gui.events_for_date", side_effect=finder):
+            window = MainWindow(date(2026, 12, 30))
+            window.show()
+            self.assertTrue(_wait(lambda: window._list.count() == 1))
+            window._list.setCurrentRow(0)
+            QCoreApplication.processEvents()
+            window._date.setDate(QDate(2026, 12, 29))
+            self.assertTrue(
+                _wait(
+                    lambda: window._list.count() == 1
+                    and window._list.item(0).text() == format_event(second[0])
+                )
+            )
+            self.assertIsNone(window._chart._renderer)
+            self.assertEqual(window.windowTitle(), "AstroTrading 2026-12-29")
+            window.close()
+
+    def test_failed_day_keeps_the_previous_list(self) -> None:
+        events = [_event(0, 3, 12, "Saturn")]
+
+        def finder(day: date) -> list[Event]:
+            if day == date(2026, 12, 30):
+                return events
+            raise CalculationError("backend down")
+
+        with patch("astrotrading.gui.events_for_date", side_effect=finder):
+            window = MainWindow(date(2026, 12, 30))
+            window.show()
+            self.assertTrue(_wait(lambda: window._list.count() == 1))
+            window._date.setDate(QDate(2026, 12, 29))
+            self.assertTrue(_wait(lambda: window.statusBar().currentMessage() == "backend down"))
+            self.assertEqual(window._list.count(), 1)
+            self.assertEqual(window._list.item(0).text(), format_event(events[0]))
+            self.assertEqual(window._date.date(), QDate(2026, 12, 30))
+            self.assertIsNone(window._chart._renderer)
+            window.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

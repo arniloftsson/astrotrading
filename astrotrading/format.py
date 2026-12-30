@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from astrotrading.clock import chart_instant
 from astrotrading.constants import NEW_YORK, SIGN_NAMES
 from astrotrading.search import Event
 
@@ -26,6 +27,21 @@ def format_clock(moment: datetime) -> str:
         offset = local.strftime("%z")
         clock += f"{offset[:3]}:{offset[3:]}"
     return clock
+
+
+def format_exact_clock(moment: datetime) -> str:
+    """New York time to the second, with an offset in a repeated fall-back hour."""
+    local = chart_instant(moment)
+    clock = f"{local.hour}:{local.minute:02d}:{local.second:02d}"
+    if _is_repeated_hour(local):
+        offset = local.strftime("%z")
+        clock += f"{offset[:3]}:{offset[3:]}"
+    return clock
+
+
+def format_chart_caption(event: Event) -> str:
+    """Selected line, then the exact second drawn on the chart."""
+    return f"{format_event(event)}\n{format_exact_clock(event.moment)}"
 
 
 def format_event(event: Event) -> str:

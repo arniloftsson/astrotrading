@@ -51,6 +51,29 @@ class CliTests(unittest.TestCase):
             "9:45 Uranus, 3\u00b405 Gemini, Square, Ascendant 3\u00b405 Virgo.\n",
         )
 
+    def test_gui_invalid_date_opens_no_window(self) -> None:
+        stderr = StringIO()
+        with (
+            patch("astrotrading.gui.run_gui") as opener,
+            patch("sys.stderr", stderr),
+        ):
+            self.assertEqual(main(["--gui", "2026-02-31"]), 2)
+        opener.assert_not_called()
+        self.assertIn("Expected a date as YYYY-MM-DD.", stderr.getvalue())
+
+    def test_gui_opens_on_the_given_day(self) -> None:
+        with patch("astrotrading.gui.run_gui", return_value=0) as opener:
+            self.assertEqual(main(["--gui", "2026-12-30"]), 0)
+        opener.assert_called_once_with(date(2026, 12, 30))
+
+    def test_gui_without_a_date_uses_new_york_today(self) -> None:
+        with (
+            patch("astrotrading.cli.new_york_today", return_value=date(2026, 12, 30)),
+            patch("astrotrading.gui.run_gui", return_value=0) as opener,
+        ):
+            self.assertEqual(main(["--gui"]), 0)
+        opener.assert_called_once_with(date(2026, 12, 30))
+
     def test_calculation_failure(self) -> None:
         stderr = StringIO()
         with (
