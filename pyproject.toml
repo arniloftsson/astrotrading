@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "astrotrading"
+version = "0.1.0"
+description = "Exact New York Ascendant and MC aspects for one civil day."
+requires-python = ">=3.12"
+dependencies = [
+    "kerykeion>=6.1,<7",
+    "tzdata",
+]
+
+[project.scripts]
+astrotrading = "astrotrading.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["astrotrading*"]
