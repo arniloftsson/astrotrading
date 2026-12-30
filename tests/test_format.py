@@ -2,7 +2,20 @@ import unittest
 from datetime import datetime, timezone
 
 from astrotrading.constants import NEW_YORK
-from astrotrading.format import format_clock, format_event, format_longitude
+from astrotrading.format import (
+    format_absolute_decimal,
+    format_clock,
+    format_copied_price_levels,
+    format_copied_times,
+    format_event,
+    format_longitude,
+    format_price_aspect_line,
+    format_utc_minute,
+    nearest_price_level,
+    output_price_level,
+    price_aspect_rows,
+    reduced_price,
+)
 from astrotrading.search import Event, event_sort_key
 
 
@@ -20,6 +33,68 @@ class FormatTests(unittest.TestCase):
             format_event(event),
             "9:45 Uranus, 3\u00b405 Gemini, Square, Ascendant 3\u00b405 Virgo.",
         )
+
+    def test_copied_time_is_the_utc_minute(self) -> None:
+        evening = datetime(2026, 12, 30, 21, 35, 42, tzinfo=NEW_YORK)
+        self.assertEqual(format_utc_minute(evening), "2026-12-31 02:35")
+        afternoon = datetime(2026, 12, 30, 14, 35, tzinfo=NEW_YORK)
+        self.assertEqual(format_utc_minute(afternoon), "2026-12-30 19:35")
+
+    def test_copied_times_keep_list_order(self) -> None:
+        events = [
+            Event(
+                moment=datetime(2026, 12, 30, 9, 45, tzinfo=NEW_YORK),
+                planet="Uranus",
+                planet_longitude=63.0,
+                aspect="Square",
+                angle="Ascendant",
+                angle_longitude=153.0,
+            ),
+            Event(
+                moment=datetime(2026, 12, 30, 21, 35, tzinfo=NEW_YORK),
+                planet="Mars",
+                planet_longitude=160.0,
+                aspect="Trine",
+                angle="MC",
+                angle_longitude=40.0,
+            ),
+        ]
+        self.assertEqual(
+            format_copied_times(events),
+            "2026-12-30 14:45\n2026-12-31 02:35",
+        )
+
+    def test_price_over_10000_is_divided_by_10(self) -> None:
+        self.assertEqual(reduced_price(36000), 3600)
+        self.assertEqual(reduced_price(10000), 10000)
+        self.assertEqual(reduced_price(360000), 3600)
+
+    def test_nearest_uranus_price_level(self) -> None:
+        self.assertEqual(nearest_price_level(62.0, 36000), 3662.0)
+        self.assertEqual(nearest_price_level(62.0, 3900), 4022.0)
+        self.assertEqual(nearest_price_level(62.5, 36000), 3662.5)
+
+    def test_uranus_price_aspects_near_3600(self) -> None:
+        rows = price_aspect_rows({"Uranus": 62.0}, 36000)
+        found = {(level, aspect) for level, planet, position, aspect in rows}
+        self.assertIn((3662.0, "Conjunction"), found)
+        self.assertIn((3722.0, "Sextile"), found)
+        self.assertIn((3752.0, "Square"), found)
+        self.assertTrue(all(abs(level - 3600.0) <= 180.0 for level, _aspect in found))
+        self.assertNotIn((4022.0, "Conjunction"), found)
+        self.assertEqual(
+            format_price_aspect_line(3482.0, "Uranus", 62.5, "Trine"),
+            "3482,  Uranus 2\u00b430 Gemini Trine",
+        )
+        self.assertEqual(output_price_level(3662.0, 36000), 36620.0)
+        self.assertEqual(output_price_level(3662.0, 3600), 3662.0)
+        copied = format_copied_price_levels({"Uranus": 62.0}, 36000)
+        self.assertIn("37220,  Uranus 2\u00b400 Gemini Sextile", copied.splitlines())
+
+    def test_absolute_decimal_converts_degree_and_minute(self) -> None:
+        self.assertEqual(format_absolute_decimal(62.0), "62.00")
+        self.assertEqual(format_absolute_decimal(62.5), "62.50")
+        self.assertEqual(format_absolute_decimal(0.0), "0.00")
 
     def test_longitude_rounds_to_the_next_sign(self) -> None:
         self.assertEqual(format_longitude(29 + 59.5 / 60), "0\u00b400 Taurus")

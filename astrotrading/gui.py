@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import date, datetime
 
-from PySide6.QtCore import QByteArray, QDate, QObject, QRectF, QThread, Qt, Signal
+from PySide6.QtCore import QByteArray, QDate, QObject, QRectF, QThread, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -8,18 +8,32 @@ from PySide6.QtWidgets import (
     QDateEdit,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QPushButton,
     QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
 from astrotrading.chart import natal_chart_svg
+from astrotrading.constants import NEW_YORK, PLANETS
 from astrotrading.errors import CalculationError
-from astrotrading.format import format_event
+from astrotrading.format import (
+    absolute_decimal,
+    format_absolute_decimal,
+    format_clock,
+    format_copied_price_levels,
+    format_copied_times,
+    format_event,
+    nearest_price_level,
+    output_price_level,
+    reduced_price,
+)
 from astrotrading.search import Event, events_for_date
+from astrotrading.sky import SkyCalculator
 
 PROMPT = "Select a line to show the chart."
 
@@ -103,6 +117,9 @@ class MainWindow(QMainWindow):
         self._date.setDate(_qdate(day))
         self._date.dateChanged.connect(self._on_date_changed)
         controls.addWidget(self._date)
+        self._copy = QPushButton("Copy data")
+        self._copy.clicked.connect(self._copy_times)
+        controls.addWidget(self._copy)
         controls.addStretch()
         left_layout.addLayout(controls)
 
@@ -111,6 +128,23 @@ class MainWindow(QMainWindow):
         self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self._list.currentRowChanged.connect(self._on_row_changed)
         left_layout.addWidget(self._list, stretch=1)
+
+        price_row = QHBoxLayout()
+        price_row.addWidget(QLabel("Price"))
+        self._price = QLineEdit()
+        self._price.setPlaceholderText("36000")
+        self._price.editingFinished.connect(self._on_price_set)
+        price_row.addWidget(self._price)
+        left_layout.addLayout(price_row)
+        self._price_value: float | None = None
+        self._planet_degrees: dict[str, float] = {}
+
+        self._positions = QLabel("")
+        self._positions.setFont(QFont("Segoe UI", 11))
+        self._positions.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._positions.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self._positions.setMinimumHeight(310)
+        left_layout.addWidget(self._positions)
         splitter.addWidget(left)
 
         self._chart = ChartView()
@@ -124,6 +158,12 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         self._set_title(day)
         self.statusBar().showMessage("")
+        self._sky = SkyCalculator()
+        self._refresh_positions()
+        self._position_timer = QTimer(self)
+        self._position_timer.setInterval(30_000)
+        self._position_timer.timeout.connect(self._refresh_positions)
+        self._position_timer.start()
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
@@ -132,6 +172,59 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._fit_panes()
+
+    def _copy_times(self) -> None:
+        events = [
+            self._list.item(row).data(Qt.ItemDataRole.UserRole)
+            for row in range(self._list.count())
+        ]
+        text = format_copied_times(events)
+        copied = f"Copied {len(events)} UTC times"
+        if self._price_value is not None and self._planet_degrees:
+            levels = format_copied_price_levels(self._planet_degrees, self._price_value)
+            if levels:
+                text = f"{text}\n{levels}" if text else levels
+                copied += " and price levels"
+        QApplication.clipboard().setText(text)
+        self.statusBar().showMessage(copied)
+
+    def _refresh_positions(self) -> None:
+        now = datetime.now(NEW_YORK)
+        try:
+            sky = self._sky.at(now)
+        except CalculationError as exc:
+            self._positions.setText(str(exc))
+            return
+        lines = [f"Now {format_clock(now)} New York"]
+        if self._price_value is not None:
+            lines.append(f"Price {self._price_value:.2f}")
+        lines.append("")
+        self._planet_degrees = {
+            planet: absolute_decimal(sky.longitudes[planet]) for planet in PLANETS
+        }
+        for planet in PLANETS:
+            longitude = sky.longitudes[planet]
+            line = f"{planet:<10} {format_absolute_decimal(longitude)}"
+            if self._price_value is not None:
+                level = nearest_price_level(absolute_decimal(longitude), self._price_value)
+                line += f"  {output_price_level(level, self._price_value):.2f}"
+            lines.append(line)
+        self._positions.setText("\n".join(lines))
+
+    def _on_price_set(self) -> None:
+        text = self._price.text().strip().replace(",", "")
+        if not text:
+            self._price_value = None
+            self._refresh_positions()
+            return
+        try:
+            price = float(text)
+            reduced_price(price)
+            self._price_value = price
+        except ValueError:
+            self.statusBar().showMessage("Expected a price greater than zero.")
+            return
+        self._refresh_positions()
 
     def _fit_panes(self) -> None:
         width = self._splitter.width()

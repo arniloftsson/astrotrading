@@ -1,0 +1,79 @@
+//@version=6
+indicator("AstroTrading Copy data", overlay=true, max_lines_count=500, max_labels_count=500)
+
+data = input.text_area("", "Paste Copy data")
+
+var times  = array.new_int()
+var tTexts = array.new_string()
+var levels = array.new_float()
+var lTexts = array.new_string()
+
+if barstate.isfirst
+    array.clear(times)
+    array.clear(tTexts)
+    array.clear(levels)
+    array.clear(lTexts)
+    for raw in str.split(data, "\n")
+        row = str.trim(str.replace_all(raw, "\r", ""))
+        if row != ""
+            comma = str.pos(row, ",")
+            key   = str.trim(na(comma) ? row : str.substring(row, 0, comma))
+            note  = na(comma) ? "" : str.trim(str.substring(row, comma + 1))
+            isTime = str.length(key) >= 16 and str.substring(key, 4, 5) == "-" and str.substring(key, 7, 8) == "-" and str.contains(key, ":")
+            if isTime
+                y  = int(str.tonumber(str.substring(key, 0, 4)))
+                mo = int(str.tonumber(str.substring(key, 5, 7)))
+                d  = int(str.tonumber(str.substring(key, 8, 10)))
+                h  = int(str.tonumber(str.substring(key, 11, 13)))
+                mi = int(str.tonumber(str.substring(key, 14, 16)))
+                t  = timestamp("UTC", y, mo, d, h, mi)
+                if not na(t)
+                    array.push(times, t)
+                    array.push(tTexts, note)
+            else
+                v = str.tonumber(key)
+                if not na(v)
+                    array.push(levels, v)
+                    array.push(lTexts, note)
+
+var lines  = array.new_line()
+var labels = array.new_label()
+var tbl    = table.new(position.top_right, 2, 4, border_width=1)
+
+if barstate.islast
+    for ln in lines
+        line.delete(ln)
+    for lb in labels
+        label.delete(lb)
+    array.clear(lines)
+    array.clear(labels)
+    table.clear(tbl, 0, 0, 1, 3)
+
+    table.cell(tbl, 0, 0, "Levels", bgcolor=color.blue, text_color=color.white)
+    table.cell(tbl, 1, 0, str.tostring(array.size(levels)), bgcolor=color.blue, text_color=color.white)
+    table.cell(tbl, 0, 1, "Times", bgcolor=color.orange, text_color=color.white)
+    table.cell(tbl, 1, 1, str.tostring(array.size(times)), bgcolor=color.orange, text_color=color.white)
+
+    for [i, lvl] in levels
+        note = array.get(lTexts, i)
+        txt  = note == "" ? str.tostring(lvl) : note
+        array.push(lines, line.new(bar_index - 1, lvl, bar_index, lvl, extend=extend.both, color=color.blue))
+        array.push(labels, label.new(bar_index + 3, lvl, txt, style=label.style_label_left, color=color.new(color.blue, 80), textcolor=color.blue, size=size.small, tooltip=str.tostring(lvl) + "  " + txt))
+
+    for [i, t] in times
+        when = str.format_time(t, "dd-MM HH:mm", "UTC")
+        note = array.get(tTexts, i)
+        caption = note == "" ? when : when + "  " + note
+        array.push(lines, line.new(t, low, t, high, xloc=xloc.bar_time, extend=extend.both, color=color.orange, style=line.style_dashed))
+        array.push(labels, label.new(t, high, caption, xloc=xloc.bar_time, color=color.orange, textcolor=color.white, size=size.small, tooltip=caption))
+
+    n = 0
+    if array.size(times) > 0
+        for i in array.sort_indices(times)
+            t = array.get(times, i)
+            if t > timenow and n < 2
+                when = str.format_time(t, "dd-MM HH:mm", "UTC")
+                note = array.get(tTexts, i)
+                table.cell(tbl, 0, n + 2, when, bgcolor=color.orange, tooltip=note)
+                table.cell(tbl, 1, n + 2, note == "" ? "UTC" : note, bgcolor=color.new(color.orange, 70), text_color=chart.fg_color)
+                n += 1

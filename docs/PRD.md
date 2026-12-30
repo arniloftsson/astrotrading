@@ -111,11 +111,19 @@ python -m astrotrading --gui 2026-12-30
 
 The window is one desktop window titled `AstroTrading` and the displayed date.
 
-- The left pane is one third of the width. It holds the date control and the list.
+- The left pane is one third of the width. It holds the date control, the list, the Price field, and the current absolute planet positions.
 - The right pane is two thirds of the width. It holds the wheel.
 - A date control shows the day currently listed. The user can choose another calendar day. An impossible date cannot be chosen.
 
 The left pane is a scrolling list, one event per row. The text of each row is exactly the command-line line for that event, including the final period, the sort order, and the fall-back offsets. The rows are the same lines the command line would print for that day, in the same order.
+
+A Copy data button copies the aspect times of the listed day. Each line is the UTC minute containing that aspect, in the form `2026-12-30 14:35`. The lines follow the list order. An evening New York time can fall on the next UTC date. When a price is set, the copied text then adds the planet price points and aspects within 180 of that price.
+
+Below the list, the left pane shows the absolute longitude of the Sun through Pluto for the current time in New York. The position is the same degree and minute used elsewhere, converted to a decimal. Uranus at 2° Gemini is `62.00`. Uranus at 2°30' Gemini is `62.50`. These positions follow the current New York time. They do not follow the day chosen in the date control, and they do not follow the selected line. The panel refreshes while the window is open.
+
+A Price field under the list sets a market price. A price over 10000 is divided by 10 until it is not over 10000, so 36000 becomes 3600. Each planet's absolute degree is a price offset inside every circle of 360. Uranus at 62° meets the prices 3662, 4022, 4382, and so on. When the price is set, the pane adds the nearest of those levels for each planet. The nearest level uses the same decimal absolute degree shown beside it. If the entered price is over 10000, each price point is multiplied by 10 before it is shown or copied, once for each division used to reduce the price. Uranus at 3662 is shown as 36620 when the entered price is 36000.
+
+Each planet price point is a conjunction, and the same circle carries that planet's other major aspects. Uranus at 3662 has a sextile at 3722 and a square at 3752. The calculation covers the Sun through Pluto, and only levels within 180 of the working price. Copy data writes those levels after the UTC times, one line each, in the form `3482,  Uranus 2´30 Gemini Trine`. When the entered price is over 10000, the copied level is multiplied by 10 in the same way. The position is the planet's sign and degree. The lines are ordered by level.
 
 ### Opening and changing the day
 

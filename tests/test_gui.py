@@ -12,7 +12,12 @@ from PySide6.QtWidgets import QApplication
 from astrotrading.chart import natal_chart_details, natal_chart_svg
 from astrotrading.constants import NEW_YORK
 from astrotrading.errors import CalculationError
-from astrotrading.format import format_chart_caption, format_event, format_exact_clock
+from astrotrading.format import (
+    format_chart_caption,
+    format_event,
+    format_exact_clock,
+    nearest_price_level,
+)
 from astrotrading.gui import MainWindow
 from astrotrading.search import Event
 
@@ -88,9 +93,26 @@ class WindowTests(unittest.TestCase):
             right_width = window._splitter.sizes()[1]
             self.assertAlmostEqual(right_width / splitter_width, 2 / 3, delta=0.03)
             self.assertGreaterEqual(window._chart.height(), window._splitter.height() - 4)
+            self.assertIn("New York", window._positions.text())
+            self.assertIn("Uranus", window._positions.text())
+            self.assertNotIn("Price ", window._positions.text())
+            window._price.setText("36000")
+            window._on_price_set()
+            positions = window._positions.text()
+            self.assertIn("Price 36000.00", positions)
+            uranus_line = next(line for line in positions.splitlines() if line.startswith("Uranus"))
+            parts = uranus_line.split()
+            self.assertEqual(len(parts), 3)
+            self.assertEqual(float(parts[2]), nearest_price_level(float(parts[1]), 36000) * 10)
             window._list.setCurrentRow(0)
             QCoreApplication.processEvents()
             self.assertIsNotNone(window._chart._renderer)
+            window._copy.click()
+            copied = QApplication.clipboard().text().splitlines()
+            self.assertEqual(copied[:2], ["2026-12-30 05:03", "2026-12-30 05:04"])
+            self.assertTrue(any(",  Uranus " in line for line in copied[2:]))
+            self.assertTrue(all(abs(float(line.split(",", 1)[0]) - 36000.0) <= 1800.0 for line in copied[2:]))
+            self.assertTrue(all(" Gemini " in line or "´" in line for line in copied[2:]))
             window.close()
 
     def test_changing_the_day_reloads_the_list_and_clears_the_chart(self) -> None:
