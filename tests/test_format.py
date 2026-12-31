@@ -7,14 +7,18 @@ from astrotrading.format import (
     format_clock,
     format_copied_price_levels,
     format_copied_times,
+    format_copied_week_times,
     format_event,
     format_longitude,
     format_price_aspect_line,
     format_utc_minute,
+    format_week_event,
     nearest_price_level,
     output_price_level,
+    output_week_price_level,
     price_aspect_rows,
     reduced_price,
+    reduced_week_price,
 )
 from astrotrading.search import Event, event_sort_key
 
@@ -64,6 +68,51 @@ class FormatTests(unittest.TestCase):
             "2026-12-30 14:45, Uranus 3\u00b400 Gemini Square Ascendant\n"
             "2026-12-31 02:35, Mars 10\u00b400 Virgo Trine MC",
         )
+
+    def test_week_line_and_copy_name_the_moon(self) -> None:
+        event = Event(
+            moment=datetime(2026, 12, 30, 9, 45, tzinfo=NEW_YORK),
+            planet="Uranus",
+            planet_longitude=150 + 3 + 5 / 60,
+            aspect="Square",
+            angle="Moon",
+            angle_longitude=60 + 3 + 5 / 60,
+        )
+        self.assertEqual(
+            format_week_event(event),
+            "2026-12-30 9:45 Uranus, 3\u00b405 Virgo, Square, Moon 3\u00b405 Gemini.",
+        )
+        self.assertEqual(
+            format_copied_week_times([event]),
+            "2026-12-30 14:45, Uranus 3\u00b405 Virgo Square Moon",
+        )
+
+    def test_week_price_reduction_and_span(self) -> None:
+        self.assertEqual(reduced_week_price(36000), 360)
+        self.assertEqual(reduced_week_price(3600), 360)
+        self.assertEqual(reduced_week_price(10000), 1000)
+        self.assertEqual(reduced_week_price(1000), 1000)
+        self.assertEqual(output_week_price_level(362.0, 36000), 36200.0)
+        self.assertEqual(output_week_price_level(362.0, 3600), 3620.0)
+        rows = price_aspect_rows(
+            {"Uranus": 62.0},
+            36000,
+            span=30.0,
+            reduce=reduced_week_price,
+        )
+        self.assertTrue(rows)
+        self.assertTrue(all(abs(level - 360.0) <= 30.0 for level, _planet, _position, _aspect in rows))
+        copied = format_copied_price_levels(
+            {"Uranus": 62.0},
+            36000,
+            span=30.0,
+            reduce=reduced_week_price,
+            scale=output_week_price_level,
+        )
+        self.assertTrue(copied)
+        for line in copied.splitlines():
+            level = float(line.split(",", 1)[0])
+            self.assertLessEqual(abs(level - 36000.0), 3000.0)
 
     def test_price_over_10000_is_divided_by_10(self) -> None:
         self.assertEqual(reduced_price(36000), 3600)

@@ -16,7 +16,9 @@ from astrotrading.format import (
     format_chart_caption,
     format_event,
     format_exact_clock,
+    format_week_event,
     nearest_price_level,
+    reduced_week_price,
 )
 from astrotrading.gui import MainWindow
 from astrotrading.search import Event
@@ -103,7 +105,12 @@ class WindowTests(unittest.TestCase):
             uranus_line = next(line for line in positions.splitlines() if line.startswith("Uranus"))
             parts = uranus_line.split()
             self.assertEqual(len(parts), 3)
-            self.assertEqual(float(parts[2]), nearest_price_level(float(parts[1]), 36000) * 10)
+            degree = window._day_pane._planet_degrees["Uranus"]
+            self.assertAlmostEqual(
+                float(parts[2]),
+                nearest_price_level(degree, 36000) * 10,
+                places=2,
+            )
             window._list.setCurrentRow(0)
             QCoreApplication.processEvents()
             self.assertIsNotNone(window._chart._renderer)
@@ -172,6 +179,67 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(window._list.item(0).text(), format_event(events[0]))
             self.assertEqual(window._date.date(), QDate(2026, 12, 30))
             self.assertIsNone(window._chart._renderer)
+            window.close()
+
+    def test_week_tab_lists_moon_aspects_and_shares_the_price(self) -> None:
+        day_events = [_event(0, 3, 12, "Saturn")]
+        week_events = [
+            Event(
+                moment=datetime(2026, 12, 30, 9, 45, 12, tzinfo=NEW_YORK),
+                planet="Uranus",
+                planet_longitude=153 + 5 / 60,
+                aspect="Square",
+                angle="Moon",
+                angle_longitude=63 + 5 / 60,
+            )
+        ]
+        with (
+            patch("astrotrading.gui.events_for_date", return_value=day_events),
+            patch("astrotrading.gui.moon_events_for_week", return_value=week_events),
+        ):
+            window = MainWindow(date(2026, 12, 30))
+            window.show()
+            self.assertTrue(_wait(lambda: window._list.count() == 1))
+            self.assertEqual(window._tabs.tabText(0), "Day")
+            self.assertEqual(window._tabs.tabText(1), "Week")
+            self.assertEqual(window._tabs.currentIndex(), 0)
+            window._tabs.setCurrentIndex(1)
+            self.assertTrue(_wait(lambda: window._week_pane._list.count() == 1))
+            self.assertEqual(
+                window._week_pane._list.item(0).text(),
+                format_week_event(week_events[0]),
+            )
+            window._week_pane._price.setText("36000")
+            window._on_price_edited(window._week_pane)
+            self.assertEqual(window._day_pane._price.text(), "36000")
+            self.assertEqual(window._week_pane._price.text(), "36000")
+            self.assertIn("Price 36000.00", window._week_pane._positions.text())
+            uranus_line = next(
+                line
+                for line in window._week_pane._positions.text().splitlines()
+                if line.startswith("Uranus")
+            )
+            parts = uranus_line.split()
+            degree = window._week_pane._planet_degrees["Uranus"]
+            expected = nearest_price_level(
+                degree,
+                36000,
+                reduce=reduced_week_price,
+            ) * 100
+            self.assertAlmostEqual(float(parts[2]), expected, places=2)
+            window._week_pane._list.setCurrentRow(0)
+            QCoreApplication.processEvents()
+            self.assertIsNotNone(window._week_pane._chart._renderer)
+            window._week_pane._copy.click()
+            copied = QApplication.clipboard().text().splitlines()
+            self.assertEqual(
+                copied[0],
+                "2026-12-30 14:45, Uranus 3\u00b405 Virgo Square Moon",
+            )
+            self.assertTrue(copied[1:])
+            self.assertTrue(
+                all(abs(float(line.split(",", 1)[0]) - 36000.0) <= 3000.0 for line in copied[1:])
+            )
             window.close()
 
 

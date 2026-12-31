@@ -7,6 +7,7 @@ from astrotrading.constants import (
     ANGLES,
     ASPECT_ORDER,
     ASPECT_TARGETS,
+    MOON_PARTNERS,
     NEW_YORK,
     PLANET_INDEX,
     PLANETS,
@@ -36,6 +37,15 @@ def new_york_day_bounds(day: date) -> tuple[datetime, datetime]:
     return start, end
 
 
+def new_york_week_bounds(day: date) -> tuple[datetime, datetime]:
+    """Monday local midnight inclusive, next Monday local midnight exclusive."""
+    monday = day - timedelta(days=day.weekday())
+    start = datetime(monday.year, monday.month, monday.day, tzinfo=NEW_YORK)
+    next_monday = monday + timedelta(days=7)
+    end = datetime(next_monday.year, next_monday.month, next_monday.day, tzinfo=NEW_YORK)
+    return start, end
+
+
 def events_for_date(day: date, calculator: SkyCalculator | None = None) -> list[Event]:
     """Exact Ascendant and MC aspects during the New York civil day."""
     calculator = calculator or SkyCalculator()
@@ -62,12 +72,47 @@ def events_for_date(day: date, calculator: SkyCalculator | None = None) -> list[
     return events
 
 
+def moon_events_for_week(day: date, calculator: SkyCalculator | None = None) -> list[Event]:
+    """Exact Moon aspects to the other planets during the New York week."""
+    calculator = calculator or SkyCalculator()
+    start, end = new_york_week_bounds(day)
+    samples = _sample_skies(start, end, calculator)
+    _require_steady_motion(samples, movers=("Moon",), partners=MOON_PARTNERS)
+
+    events: list[Event] = []
+    for planet in MOON_PARTNERS:
+        for target, aspect in ASPECT_TARGETS:
+            events.extend(
+                _aspect_events(
+                    samples,
+                    angle="Moon",
+                    planet=planet,
+                    target=target,
+                    aspect=aspect,
+                    calculator=calculator,
+                    end=end,
+                )
+            )
+    events.sort(key=moon_event_sort_key)
+    return events
+
+
 def event_sort_key(event: Event) -> tuple[float, int, int, int]:
     """Chronological by clock minute, then angle, planet, and aspect."""
     minute = event.moment.replace(second=0, microsecond=0)
     return (
         minute.timestamp(),
         ANGLE_ORDER[event.angle],
+        PLANET_INDEX[event.planet],
+        ASPECT_ORDER[event.aspect],
+    )
+
+
+def moon_event_sort_key(event: Event) -> tuple[float, int, int]:
+    """Chronological by clock minute, then the other planet, then aspect."""
+    minute = event.moment.replace(second=0, microsecond=0)
+    return (
+        minute.timestamp(),
         PLANET_INDEX[event.planet],
         ASPECT_ORDER[event.aspect],
     )
@@ -85,21 +130,25 @@ def _sample_skies(start: datetime, end: datetime, calculator: SkyCalculator) -> 
     return skies
 
 
-def _require_steady_motion(samples: list[Sky]) -> None:
-    """Relative angle motion must stay forward and smaller than a half-turn.
+def _require_steady_motion(
+    samples: list[Sky],
+    movers: tuple[str, ...] = ANGLES,
+    partners: tuple[str, ...] = PLANETS,
+) -> None:
+    """Relative motion must stay forward and smaller than a half-turn.
 
     The crossing search treats each 10-minute step as containing at most one
     root. A backward or oversized step would hide a hit.
     """
     for earlier, later in zip(samples, samples[1:]):
-        for angle in ANGLES:
-            for planet in PLANETS:
-                start = wrap_degrees(earlier.longitudes[angle] - earlier.longitudes[planet])
-                stop = wrap_degrees(later.longitudes[angle] - later.longitudes[planet])
+        for mover in movers:
+            for planet in partners:
+                start = wrap_degrees(earlier.longitudes[mover] - earlier.longitudes[planet])
+                stop = wrap_degrees(later.longitudes[mover] - later.longitudes[planet])
                 step = wrap_degrees(stop - start)
                 if step == 0.0 or step > 180.0:
                     raise CalculationError(
-                        f"{angle} relative to {planet} jumped {step:.3f}° "
+                        f"{mover} relative to {planet} jumped {step:.3f}° "
                         f"between {earlier.moment.isoformat()} and {later.moment.isoformat()}."
                     )
 

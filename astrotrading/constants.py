@@ -19,6 +19,9 @@ PLANETS = (
 
 ANGLES = ("Ascendant", "MC")
 
+# Week list: the Moon against every other planet.
+MOON_PARTNERS = tuple(planet for planet in PLANETS if planet != "Moon")
+
 # Both directions around the zodiac. Sextile, square, and trine each hit twice.
 ASPECT_TARGETS = (
     (0.0, "Conjunction"),

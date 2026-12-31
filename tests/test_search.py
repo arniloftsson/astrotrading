@@ -4,7 +4,12 @@ from datetime import date, datetime, timedelta, timezone
 from astrotrading.angles import signed_delta
 from astrotrading.constants import ANGLES, ASPECT_TARGETS, NEW_YORK
 from astrotrading.format import format_clock, format_event
-from astrotrading.search import events_for_date, new_york_day_bounds
+from astrotrading.search import (
+    events_for_date,
+    moon_events_for_week,
+    new_york_day_bounds,
+    new_york_week_bounds,
+)
 from astrotrading.sky import SkyCalculator
 
 FIXTURE = date(2026, 12, 30)
@@ -117,6 +122,34 @@ class FixtureDayTests(unittest.TestCase):
                     self.assertLess(abs(before), 0.02)
             self.assertTrue(bracketed, format_event(event))
             self.assertEqual(format_clock(event.moment), format_clock(second.astimezone(NEW_YORK)))
+
+
+class WeekBoundsTests(unittest.TestCase):
+    def test_week_runs_monday_to_monday(self) -> None:
+        start, end = new_york_week_bounds(date(2026, 12, 30))
+        self.assertEqual(start.date(), date(2026, 12, 28))
+        self.assertEqual(end.date(), date(2027, 1, 4))
+        self.assertEqual(start.hour, 0)
+        self.assertEqual(end.hour, 0)
+
+
+class FixtureWeekTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.events = moon_events_for_week(FIXTURE)
+
+    def test_week_lists_moon_aspects_inside_the_week(self) -> None:
+        start, end = new_york_week_bounds(FIXTURE)
+        self.assertTrue(self.events)
+        partners = {event.planet for event in self.events}
+        self.assertNotIn("Moon", partners)
+        self.assertTrue(partners <= {"Sun", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"})
+        for event in self.events:
+            self.assertEqual(event.angle, "Moon")
+            self.assertGreaterEqual(event.moment, start)
+            self.assertLess(event.moment, end)
+            separation = (event.angle_longitude - event.planet_longitude) % 360.0
+            self.assertLess(_distance_to_aspect(separation, event.aspect), 1e-6)
 
 
 class DaylightSavingTests(unittest.TestCase):

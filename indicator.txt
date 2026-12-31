@@ -94,7 +94,7 @@ if barstate.islast and (na(drawnBar) or drawnBar != bar_index)
             if not array.includes(drawn, t)
                 array.push(drawn, t)
                 notes = array.get(tTexts, i)
-                if array.size(times) > 1
+                if i + 1 < array.size(times)
                     for j = i + 1 to array.size(times) - 1
                         if array.get(times, j) == t
                             extra = array.get(tTexts, j)

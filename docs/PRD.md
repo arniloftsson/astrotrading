@@ -1,20 +1,24 @@
-# AstroTrading — New York angle aspect list
+# AstroTrading — New York angle and Moon aspect lists
 
-Status: v1 command line done; v2 graphical window drafted
-Date: 2026-12-30
+Status: day window done; week tab done
+Date: 2026-12-31
 
 ## Purpose
 
-AstroTrading lists every moment in a New York civil day when the Ascendant or the MC makes an exact major aspect to a planet from the Sun through Pluto.
+AstroTrading lists exact major aspects for New York on two timeframes.
 
-The Ascendant and the MC each travel the whole zodiac during a day. The program does not place trades or read prices. It produces the timed list that later trading rules can sit on, and a window for reading that list together with the chart of a chosen moment.
+The day list covers one New York civil day. It records every moment when the Ascendant or the MC makes an exact major aspect to a planet from the Sun through Pluto. The Ascendant and the MC each travel the whole zodiac during a day.
+
+The week list covers one New York week. It records every moment when the Moon makes an exact major aspect to another planet, from the Sun and from Mercury through Pluto, as the Moon moves.
+
+The program does not place trades or read prices. It produces the timed lists that later trading rules can sit on, and a window for reading each list together with the chart of a chosen moment.
 
 ## Surfaces
 
-The command line and the window use the same calculation and the same line text.
+The command line and the day tab use the same day calculation and the same day line text.
 
-- The command line prints the list for one day.
-- The window shows that list in a left pane. Clicking a line draws the horoscope for that moment in the right pane.
+- The command line prints the day list for one day.
+- The window has two tabs, Day and Week. Each tab shows its list in a left pane. Clicking a line draws the horoscope for that moment in the right pane.
 
 ## Command-line outcome
 
@@ -75,7 +79,7 @@ The solver must place each instant within one second of exactness, so the report
 
 The day is the New York civil date from local midnight inclusive to the next local midnight exclusive. `America/New_York` daylight-saving transitions are part of that day: a spring-forward date has 23 hours, a fall-back date has 25. On the fall-back night the repeated hour is printed in order, first occurrence then second. Those repeated times get an explicit offset so the two hours cannot be confused (`1:30-04:00` and `1:30-05:00`). Every other line stays in the plain `H:MM` form.
 
-Retrograde motion does not add or remove a line and is not printed. Aspects of the Ascendant to the MC, planet-to-planet aspects, nodes, Chiron, Lilith, and minor aspects are out of this list.
+Retrograde motion does not add or remove a line and is not printed. Aspects of the Ascendant to the MC, planet-to-planet aspects, nodes, Chiron, Lilith, and minor aspects are out of the day list. Moon aspects to the other planets belong to the week list.
 
 Kerykeion's chart aspect search uses orbs of several degrees. Those orbs describe a window, not the minute of exactness, and its mundane aspectarian covers bodies from the Moon through Pluto, not the Ascendant or the MC. This program uses Kerykeion for positions and finds the exact angle-to-planet instants itself.
 
@@ -109,15 +113,17 @@ python -m astrotrading --gui 2026-12-30
 
 ### Layout
 
-The window is one desktop window titled `AstroTrading` and the displayed date.
+The window is one desktop window titled `AstroTrading` and the displayed date. It has two tabs, Day and Week. Day is the tab that opens first. Each tab has the same pane layout.
 
 - The left pane is one third of the width. It holds the date control, the list, the Price field, and the current absolute planet positions.
 - The right pane is two thirds of the width. It holds the wheel.
-- A date control shows the day currently listed. The user can choose another calendar day. An impossible date cannot be chosen.
+- A date control shows the chosen day. The user can choose another calendar day. An impossible date cannot be chosen. On the Day tab that day is the day listed. On the Week tab the list is the week that contains that day.
 
-The left pane is a scrolling list, one event per row. The text of each row is exactly the command-line line for that event, including the final period, the sort order, and the fall-back offsets. The rows are the same lines the command line would print for that day, in the same order.
+The Price field is shared. Changing the price on one tab changes it on the other tab, and both tabs recompute their price levels from the new price.
 
-A Copy data button copies the aspects of the listed day. Each line is the UTC minute containing that aspect, then the planet, its sign and degree, the aspect, and the angle, in the form `2026-12-30 14:35, Uranus 3´05 Gemini Square Ascendant`. The lines follow the list order. An evening New York time can fall on the next UTC date. When a price is set, the copied text then adds the planet price points and aspects within 180 of that price.
+On the Day tab, the left pane is a scrolling list, one event per row. The text of each row is exactly the command-line line for that event, including the final period, the sort order, and the fall-back offsets. The rows are the same lines the command line would print for that day, in the same order.
+
+A Copy data button on the Day tab copies the aspects of the listed day. Each line is the UTC minute containing that aspect, then the planet, its sign and degree, the aspect, and the angle, in the form `2026-12-30 14:35, Uranus 3´05 Gemini Square Ascendant`. The lines follow the list order. An evening New York time can fall on the next UTC date. When a price is set, the copied text then adds the planet price points and aspects within 180 of that price.
 
 Below the list, the left pane shows the absolute longitude of the Sun through Pluto for the current time in New York. The position is the same degree and minute used elsewhere, converted to a decimal. Uranus at 2° Gemini is `62.00`. Uranus at 2°30' Gemini is `62.50`. These positions follow the current New York time. They do not follow the day chosen in the date control, and they do not follow the selected line. The panel refreshes while the window is open.
 
@@ -125,13 +131,41 @@ A Price field under the list sets a market price. A price over 10000 is divided 
 
 Each planet price point is a conjunction, and the same circle carries that planet's other major aspects. Uranus at 3662 has a sextile at 3722 and a square at 3752. The calculation covers the Sun through Pluto, and only levels within 180 of the working price. Copy data writes those levels after the UTC times, one line each, in the form `3482,  Uranus 2´30 Gemini Trine`. When the entered price is over 10000, the copied level is multiplied by 10 in the same way. The position is the planet's sign and degree. The lines are ordered by level.
 
+### Week tab
+
+The Week tab duplicates the Day tab. The date control, list, chart, Copy data button, planet positions, and Price field work the same way, with the differences below.
+
+The week is the New York civil week that contains the chosen day. It starts on Monday at local midnight and ends at the next Monday at local midnight. Choosing any day in that week shows the same week. A week that contains a daylight-saving change uses the actual local hours of those days.
+
+The list is every exact major aspect the Moon makes to another planet during that week. The other planets are the Sun, Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, and Pluto. The Moon is not listed against itself. The aspects and both directions are the same as the day list. An event exists when the absolute difference between the Moon and the other planet is exactly one of those separations. The solver places each instant within one second of exactness.
+
+A week line uses the day line format, with the date in front because the list covers several days, and with the Moon in the place of the Ascendant or the MC:
+
+```
+2026-12-30 9:45 Uranus, 3´05 Virgo, Square, Moon 3´05 Gemini.
+```
+
+The first placement is the other planet. The last placement is the Moon. Lines are sorted by time. When two events fall in the same minute, the other planets follow the order Sun, Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, then aspects in the order Conjunction, Sextile, Square, Trine, Opposition. A fall-back hour keeps the same offset form as the day list.
+
+Copy data on the Week tab uses the day copy form, with the Moon as the moving point:
+
+```
+2026-12-30 14:35, Uranus 3´05 Virgo Square Moon
+```
+
+The time is the UTC minute containing the aspect. When a price is set, the copied text then adds the week price levels.
+
+Week price levels use the same planet degrees, the same 360 circle, and the same copied level form as the day tab. The reduction is different. If the entered price is above 10000, divide it by 100. Otherwise, if the entered price is above 1000, divide it by 10. A price of 10000 or less is not divided by 100, and a price of 1000 or less is not divided by 10. So 36000 becomes 360, and 3600 becomes 360. After the levels are calculated, multiply them by the same factor: by 100 if the price was divided by 100, and by 10 if the price was divided by 10. Only levels within 30 of the working price are kept. The nearest level shown beside each planet uses that same reduction and the same multiply.
+
+Clicking a week line draws the same New York natal wheel as the Day tab, for that event's exact instant.
+
 ### Opening and changing the day
 
 When the window opens, the left pane fills with the list for the starting day. The right pane shows `Select a line to show the chart.` until a row is clicked.
 
-Changing the date replaces the list with that day's events. The previous selection is cleared, and the right pane returns to `Select a line to show the chart.` A day with no hits shows an empty left pane.
+Changing the date replaces the list with that day's events. The previous selection is cleared, and the right pane returns to `Select a line to show the chart.` A day with no hits shows an empty left pane. On the Week tab, changing the date loads the week that contains the new day. Each tab keeps its own list, selection, and chart.
 
-Calculating a day takes a few seconds. While it runs, the window stays usable and shows that the day is being calculated. A second date choice replaces the calculation in progress. Only the latest chosen day is shown. A calculation failure shows a short message in the window and leaves the previous list in place, or an empty list if none had loaded.
+Calculating a day or a week takes a few seconds. While it runs, the window stays usable and shows that the period is being calculated. A second date choice replaces the calculation in progress. Only the latest chosen period is shown. A calculation failure shows a short message in the window and leaves the previous list in place, or an empty list if none had loaded.
 
 ### Clicking a line
 
@@ -147,14 +181,14 @@ The drawing is Kerykeion's natal chart:
 - English labels.
 - The wheel fills the height of the right pane and scales with that pane when the window is resized.
 
-The chart is the sky at that moment. Planet-to-planet aspect lines on the wheel may appear as part of Kerykeion's natal drawing. The angle aspect named on the selected line is identified by the highlighted row.
+The chart is the sky at that moment. Planet-to-planet aspect lines on the wheel may appear as part of Kerykeion's natal drawing. The aspect named on the selected line is identified by the highlighted row.
 
 ## Runtime
 
 - Python 3.12 or newer. Kerykeion v6 requires it. The project environment is 3.13.
 - Dependency: `kerykeion` (v6). Positions and the natal drawing come from its default ephemeris backend.
 - The program runs offline after install.
-- A single day finishes in a few seconds on a normal machine.
+- A single day finishes in a few seconds on a normal machine. A week list is the same kind of search over seven New York civil days.
 - The window is a local desktop application. It does not start a web server.
 
 Kerykeion is AGPL-3.0. Shipping or offering this program as a service carries that license's obligations. This version stays a local tool.
@@ -180,10 +214,15 @@ Window:
 12. Choosing another date reloads the left pane to that day's command-line list, clears the selection, and returns the right pane to the prompt.
 13. A spring-forward day and a fall-back day list the same lines as the command line. A fall-back row with an offset draws the chart for that occurrence.
 14. `--gui` with an invalid date exits 2 and opens no window.
+15. The window opens on the Day tab. The Week tab lists every exact Moon aspect to the Sun and to Mercury through Pluto for the Monday–Sunday New York week that contains the chosen day.
+16. A week line names the date, the other planet, the aspect, and the Moon, and clicking it draws the natal wheel for that instant.
+17. Changing the price on either tab changes the price on the other tab.
+18. On the Week tab, 36000 is reduced by dividing by 100, 3600 is reduced by dividing by 10, copied and shown levels are multiplied back by the same factor, and only levels within 30 of the working price are kept.
 
 ## Out of scope
 
 - Buy and sell rules, market data, or a trading session filter.
+- A command-line week list. The week list is shown on the Week tab.
 - Saving charts, reports, JSON, or file output.
 - Other cities, sidereal zodiacs, topocentric positions, or orbs wider than exact.
 - Applying versus separating labels, retrograde markers, and minor aspects.
