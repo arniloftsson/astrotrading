@@ -156,6 +156,7 @@ class WindowTests(unittest.TestCase):
             self.assertTrue(_wait(lambda: window._list.count() == 1))
             window._list.setCurrentRow(0)
             QCoreApplication.processEvents()
+            before = window._positions.text()
             window._date.setDate(QDate(2026, 12, 29))
             self.assertTrue(
                 _wait(
@@ -165,6 +166,8 @@ class WindowTests(unittest.TestCase):
             )
             self.assertIsNone(window._chart._renderer)
             self.assertEqual(window.windowTitle(), "AstroTrading 2026-12-29")
+            self.assertIn("2026-12-29", window._positions.text())
+            self.assertNotEqual(before, window._positions.text())
             window.close()
 
     def test_failed_day_keeps_the_previous_list(self) -> None:

@@ -330,13 +330,16 @@ class PeriodPane(QWidget):
         self.refresh_positions()
 
     def refresh_positions(self) -> None:
-        now = datetime.now(NEW_YORK)
+        moment = _positions_moment(self._chosen_day())
         try:
-            sky = self._sky.at(now)
+            sky = self._sky.at(moment)
         except CalculationError as exc:
             self._positions.setText(str(exc))
             return
-        lines = [f"Now {format_clock(now)} New York"]
+        if self._chosen_day() == datetime.now(NEW_YORK).date():
+            lines = [f"Now {format_clock(moment)} New York"]
+        else:
+            lines = [f"{self._chosen_day().isoformat()} {format_clock(moment)} New York"]
         if self._price_value is not None:
             lines.append(f"Price {self._price_value:.2f}")
         lines.append("")
@@ -357,6 +360,7 @@ class PeriodPane(QWidget):
             if self._loaded_week == week_start and self._listed_day is not None:
                 self._listed_day = day
                 self._requested_day = day
+                self.refresh_positions()
                 return
         self._generation += 1
         self._requested_day = day
@@ -424,8 +428,13 @@ class PeriodPane(QWidget):
         QApplication.clipboard().setText(text)
         self._set_status(copied)
 
+    def _chosen_day(self) -> date:
+        chosen = self._date.date()
+        return date(chosen.year(), chosen.month(), chosen.day())
+
     def _on_date_changed(self, chosen) -> None:
         self.load(date(chosen.year(), chosen.month(), chosen.day()))
+        self.refresh_positions()
         window = self.window()
         if isinstance(window, MainWindow):
             window.sync_title()
@@ -453,6 +462,7 @@ class PeriodPane(QWidget):
         self._date.blockSignals(True)
         self._date.setDate(_qdate(self._listed_day))
         self._date.blockSignals(False)
+        self.refresh_positions()
         window = self.window()
         if isinstance(window, MainWindow):
             window.sync_title()
@@ -616,6 +626,17 @@ class MainWindow(QMainWindow):
     def _fit_panes(self) -> None:
         self._day_pane.fit_panes()
         self._week_pane.fit_panes()
+
+
+def _positions_moment(day: date) -> datetime:
+    """Current New York clock time, moved onto the chosen date."""
+    now = datetime.now(NEW_YORK)
+    if day == now.date():
+        return now
+    moment = datetime(day.year, day.month, day.day, now.hour, now.minute, now.second, tzinfo=NEW_YORK)
+    if moment.hour != now.hour or moment.minute != now.minute:
+        return datetime(day.year, day.month, day.day, 12, 0, tzinfo=NEW_YORK)
+    return moment
 
 
 def _qdate(day: date) -> QDate:
