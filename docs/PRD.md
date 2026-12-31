@@ -1,6 +1,6 @@
 # AstroTrading — New York angle and Moon aspect lists
 
-Status: day window done; week tab done
+Status: day and week windows done; backtest data form done
 Date: 2026-12-31
 
 ## Purpose
@@ -11,14 +11,14 @@ The day list covers one New York civil day. It records every moment when the Asc
 
 The week list covers one New York week. It records every moment when the Moon makes an exact major aspect to another planet, from the Sun and from Mercury through Pluto, as the Moon moves.
 
-The program does not place trades or read prices. It produces the timed lists that later trading rules can sit on, and a window for reading each list together with the chart of a chosen moment.
+The program does not place trades or read market prices. It produces the timed lists, a window for reading each list together with the chart of a chosen moment, and a form for recording a backtest row for that moment.
 
 ## Surfaces
 
 The command line and the day tab use the same day calculation and the same day line text.
 
 - The command line prints the day list for one day.
-- The window has two tabs, Day and Week. Each tab shows its list in a left pane. Clicking a line draws the horoscope for that moment in the right pane.
+- The window has two tabs, Day and Week. Each tab shows its list in a left pane. The right pane has two tabs, Chart and Data. Clicking a line draws the horoscope for that moment on the Chart tab. The Data tab shows a form for that line and saves the filled row to a CSV file.
 
 ## Command-line outcome
 
@@ -116,7 +116,7 @@ python -m astrotrading --gui 2026-12-30
 The window is one desktop window titled `AstroTrading` and the displayed date. It has two tabs, Day and Week. Day is the tab that opens first. Each tab has the same pane layout.
 
 - The left pane is one third of the width. It holds the date control, the list, the Price field, and the current absolute planet positions.
-- The right pane is two thirds of the width. It holds the wheel.
+- The right pane is two thirds of the width. It has two tabs, Chart and Data. Chart holds the wheel. Data holds the backtest form. Chart is the tab that opens first.
 - A date control shows the chosen day. The user can choose another calendar day. An impossible date cannot be chosen. On the Day tab that day is the day listed. On the Week tab the list is the week that contains that day.
 
 The Price field is shared. Changing the price on one tab changes it on the other tab, and both tabs recompute their price levels from the new price.
@@ -183,6 +183,25 @@ The drawing is Kerykeion's natal chart:
 
 The chart is the sky at that moment. Planet-to-planet aspect lines on the wheel may appear as part of Kerykeion's natal drawing. The aspect named on the selected line is identified by the highlighted row.
 
+### Data tab
+
+The right pane has a Chart tab and a Data tab. Clicking a line on the left still selects that event. If Chart is showing, the wheel is drawn as above. If Data is showing, the form is filled from that line. Switching to Data with a line already selected fills the form from that line. With no line selected, the Data tab asks for a line to be selected.
+
+The form collects one backtest row:
+
+- Date and time of the event, filled from the line. The time is the New York time printed on the line, including a fall-back offset when the line has one.
+- Direction: Buy or Sell.
+- Type of trade: Protrend, Correction, or Reversal.
+- Tradable bars, as checkboxes in two groups, Standard and Aggressive. Each group has `-1`, `0`, `+1`, `+2+`, and `X`. Any number of boxes in a group may be checked. The CSV writes `1` for a checked box and `0` for an unchecked box.
+- The astrological data from the line, filled in and not edited: planet, planet sign and degree, aspect, and the moving point with its sign and degree. On the Day tab the moving point is the Ascendant or the MC. On the Week tab the moving point is the Moon.
+- 5 minute chart state: Trend, Range, or Shifting.
+- 1 minute chart state: Trend, Range, or Shifting.
+- Notes, as free text.
+
+A Save button adds the row to a CSV file. The Day tab writes `./data/day.csv`. The Week tab writes `./data/week.csv`. The `data` folder is created if it is missing. A new file starts with a header row. Each save appends one row and does not rewrite earlier rows. The header names the fields above, with one column for each tradable-bar checkbox.
+
+Saving does not change the selected line or the chart. A save with no selected line is refused.
+
 ## Runtime
 
 - Python 3.12 or newer. Kerykeion v6 requires it. The project environment is 3.13.
@@ -218,12 +237,14 @@ Window:
 16. A week line names the date, the other planet, the aspect, and the Moon, and clicking it draws the natal wheel for that instant.
 17. Changing the price on either tab changes the price on the other tab.
 18. On the Week tab, 36000 is reduced by dividing by 100, 3600 is reduced by dividing by 10, copied and shown levels are multiplied back by the same factor, and only levels within 30 of the working price are kept.
+19. The right pane has Chart and Data tabs. Clicking a line draws the chart on Chart, and fills the Data form from that line when Data is showing.
+20. Save appends one row to `./data/day.csv` from the Day tab and to `./data/week.csv` from the Week tab. Checked tradable-bar boxes are written as `1` and unchecked boxes as `0`.
 
 ## Out of scope
 
-- Buy and sell rules, market data, or a trading session filter.
+- Automatic buy and sell rules, market-data downloads, or a trading session filter. The 5 minute and 1 minute chart states are entered on the form.
 - A command-line week list. The week list is shown on the Week tab.
-- Saving charts, reports, JSON, or file output.
+- Saving charts, JSON, or reports. The backtest rows are saved as CSV in `./data`.
 - Other cities, sidereal zodiacs, topocentric positions, or orbs wider than exact.
 - Applying versus separating labels, retrograde markers, and minor aspects.
 - Editing the chart, changing the house system, or choosing which bodies the wheel shows.
@@ -231,4 +252,4 @@ Window:
 
 ## Later
 
-Once this list is trustworthy, a following version can attach a market rule to each line. That work starts from this output and does not change the definition of an exact hit.
+The saved CSV rows are the backtest record for each clicked line. A later version can read those rows and test a market rule. That work starts from this output and does not change the definition of an exact hit.

@@ -1,24 +1,32 @@
 from datetime import date, datetime
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QDate, QObject, QRectF, QThread, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
+    QComboBox,
     QDateEdit,
+    QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from astrotrading.backtest import BAR_GROUPS, BAR_LABELS, append_row, csv_path
 from astrotrading.chart import natal_chart_svg
 from astrotrading.constants import NEW_YORK, PLANETS
 from astrotrading.errors import CalculationError
@@ -30,6 +38,7 @@ from astrotrading.format import (
     format_copied_times,
     format_copied_week_times,
     format_event,
+    format_longitude,
     format_week_event,
     nearest_price_level,
     output_price_level,
@@ -94,15 +103,145 @@ class PeriodWorker(QObject):
             self.finished.emit(self._generation, events, None)
 
 
+class DataForm(QWidget):
+    """Backtest form filled from the selected aspect line."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._event: Event | None = None
+        layout = QVBoxLayout(self)
+        self._prompt = QLabel("Select a line to fill the data form.")
+        self._prompt.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._prompt)
+
+        self._body = QWidget()
+        form = QFormLayout(self._body)
+        self._datetime = QLabel("")
+        self._planet = QLabel("")
+        self._planet_position = QLabel("")
+        self._aspect = QLabel("")
+        self._angle = QLabel("")
+        self._angle_position = QLabel("")
+        for label in (
+            self._datetime,
+            self._planet,
+            self._planet_position,
+            self._aspect,
+            self._angle,
+            self._angle_position,
+        ):
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        form.addRow("Date/time", self._datetime)
+        self._direction = _choice(("Buy", "Sell"))
+        form.addRow("Buy/sell", self._direction)
+        self._trade_type = _choice(("Protrend", "Correction", "Reversal"))
+        form.addRow("Type of trade", self._trade_type)
+        self._bars: dict[str, dict[str, QCheckBox]] = {}
+        for group in BAR_GROUPS:
+            box = QGroupBox(group.capitalize())
+            row = QHBoxLayout(box)
+            self._bars[group] = {}
+            for label in BAR_LABELS:
+                check = QCheckBox(label)
+                self._bars[group][label] = check
+                row.addWidget(check)
+            row.addStretch()
+            form.addRow(box)
+        form.addRow("Planet", self._planet)
+        form.addRow("Planet position", self._planet_position)
+        form.addRow("Aspect", self._aspect)
+        form.addRow("Moving point", self._angle)
+        form.addRow("Moving point position", self._angle_position)
+        self._chart_5m = _choice(("Trend", "Range", "Shifting"))
+        form.addRow("5 min chart state", self._chart_5m)
+        self._chart_1m = _choice(("Trend", "Range", "Shifting"))
+        form.addRow("1 min chart state", self._chart_1m)
+        self._notes = QPlainTextEdit()
+        self._notes.setPlaceholderText("Notes")
+        form.addRow("Notes", self._notes)
+        self._save = QPushButton("Save")
+        form.addRow(self._save)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self._body)
+        layout.addWidget(scroll, stretch=1)
+        self.clear()
+
+    def clear(self) -> None:
+        self._event = None
+        self._prompt.show()
+        self._body.hide()
+        self._reset_inputs()
+
+    def show_event_data(self, event: Event) -> None:
+        self._event = event
+        local = event.moment.astimezone(NEW_YORK)
+        self._datetime.setText(f"{local.date().isoformat()} {format_clock(event.moment)}")
+        self._planet.setText(event.planet)
+        self._planet_position.setText(format_longitude(event.planet_longitude))
+        self._aspect.setText(event.aspect)
+        self._angle.setText(event.angle)
+        self._angle_position.setText(format_longitude(event.angle_longitude))
+        self._reset_inputs()
+        self._prompt.hide()
+        self._body.show()
+
+    def row(self) -> dict[str, str] | None:
+        if self._event is None:
+            return None
+        direction = self._direction.currentText()
+        trade_type = self._trade_type.currentText()
+        chart_5m = self._chart_5m.currentText()
+        chart_1m = self._chart_1m.currentText()
+        if not direction or not trade_type or not chart_5m or not chart_1m:
+            return None
+        values = {
+            "datetime": self._datetime.text(),
+            "direction": direction,
+            "trade_type": trade_type,
+            "planet": self._planet.text(),
+            "planet_position": self._planet_position.text(),
+            "aspect": self._aspect.text(),
+            "angle": self._angle.text(),
+            "angle_position": self._angle_position.text(),
+            "chart_5m": chart_5m,
+            "chart_1m": chart_1m,
+            "notes": self._notes.toPlainText(),
+        }
+        for group in BAR_GROUPS:
+            for label in BAR_LABELS:
+                values[f"{group}_{label}"] = "1" if self._bars[group][label].isChecked() else "0"
+        return values
+
+    def _reset_inputs(self) -> None:
+        self._direction.setCurrentIndex(0)
+        self._trade_type.setCurrentIndex(0)
+        self._chart_5m.setCurrentIndex(0)
+        self._chart_1m.setCurrentIndex(0)
+        self._notes.clear()
+        for group in BAR_GROUPS:
+            for check in self._bars[group].values():
+                check.setChecked(False)
+
+
+def _choice(options: tuple[str, ...]) -> QComboBox:
+    box = QComboBox()
+    box.addItem("")
+    box.addItems(options)
+    return box
+
+
 class PeriodPane(QWidget):
     """One Day or Week tab: list, chart, price field, and planet positions."""
 
     priceEdited = Signal(object)
 
-    def __init__(self, mode: str, day: date, sky: SkyCalculator) -> None:
+    def __init__(self, mode: str, day: date, sky: SkyCalculator, data_dir: Path) -> None:
         super().__init__()
         self._mode = mode
         self._sky = sky
+        self._data_dir = data_dir
         self._generation = 0
         self._threads: list[QThread] = []
         self._events: list[Event] = []
@@ -111,6 +250,7 @@ class PeriodPane(QWidget):
         self._loaded_week: date | None = None
         self._price_value: float | None = None
         self._planet_degrees: dict[str, float] = {}
+        self._selected: Event | None = None
         self._build(day)
 
     def _build(self, day: date) -> None:
@@ -158,7 +298,13 @@ class PeriodPane(QWidget):
         splitter.addWidget(left)
 
         self._chart = ChartView()
-        splitter.addWidget(self._chart)
+        self._form = DataForm()
+        self._form._save.clicked.connect(self._save_row)
+        self._right_tabs = QTabWidget()
+        self._right_tabs.addTab(self._chart, "Chart")
+        self._right_tabs.addTab(self._form, "Data")
+        self._right_tabs.currentChanged.connect(self._on_right_tab_changed)
+        splitter.addWidget(self._right_tabs)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 2)
         splitter.setChildrenCollapsible(False)
@@ -324,7 +470,9 @@ class PeriodPane(QWidget):
         self._clear_chart()
 
     def _clear_chart(self) -> None:
+        self._selected = None
         self._chart.set_svg(None)
+        self._form.clear()
 
     def _on_row_changed(self, row: int) -> None:
         if row < 0:
@@ -332,6 +480,8 @@ class PeriodPane(QWidget):
             return
         item = self._list.item(row)
         event = item.data(Qt.ItemDataRole.UserRole)
+        self._selected = event
+        self._form.show_event_data(event)
         try:
             svg = natal_chart_svg(event.moment)
         except CalculationError as exc:
@@ -340,6 +490,26 @@ class PeriodPane(QWidget):
             return
         self._chart.set_svg(svg)
 
+    def _on_right_tab_changed(self, _index: int) -> None:
+        if self._selected is not None and self._form._event is not self._selected:
+            self._form.show_event_data(self._selected)
+
+    def _save_row(self) -> None:
+        row = self._form.row()
+        if self._selected is None or row is None:
+            if self._selected is None:
+                self._set_status("Select a line before saving.")
+            else:
+                self._set_status("Choose buy/sell, trade type, and both chart states.")
+            return
+        path = csv_path(self._mode, self._data_dir)
+        try:
+            append_row(path, row)
+        except OSError as exc:
+            self._set_status(str(exc))
+            return
+        self._set_status(f"Saved {path.as_posix()}")
+
     def _set_status(self, message: str) -> None:
         window = self.window()
         if isinstance(window, QMainWindow):
@@ -347,12 +517,13 @@ class PeriodPane(QWidget):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, day: date) -> None:
+    def __init__(self, day: date, data_dir: Path | None = None) -> None:
         super().__init__()
         self._price_value: float | None = None
         self._sky = SkyCalculator()
-        self._day_pane = PeriodPane("day", day, self._sky)
-        self._week_pane = PeriodPane("week", day, self._sky)
+        folder = Path("data") if data_dir is None else data_dir
+        self._day_pane = PeriodPane("day", day, self._sky, folder)
+        self._week_pane = PeriodPane("week", day, self._sky, folder)
         self._day_pane.priceEdited.connect(self._on_price_edited)
         self._week_pane.priceEdited.connect(self._on_price_edited)
         self._build()
@@ -383,6 +554,8 @@ class MainWindow(QMainWindow):
         self._positions = self._day_pane._positions
         self._chart = self._day_pane._chart
         self._splitter = self._day_pane._splitter
+        self._right_tabs = self._day_pane._right_tabs
+        self._form = self._day_pane._form
 
     @property
     def _events(self) -> list[Event]:
